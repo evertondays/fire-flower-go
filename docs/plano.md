@@ -76,7 +76,9 @@ batch.Add(fireflower.Doc{ID: 1, Text: "texto novo"})
 batch.Delete(2)
 err = batch.Commit()
 
-reader, err := fireflower.OpenReader("./indice", time.Second) // Fase 2: reabre sozinho
+reader, err := fireflower.OpenReader("./indice", time.Second) // reabre sozinho
+changed, err := reader.Refresh()                              // confere agora
+err = reader.RefreshError()                                   // a última conferência falhou?
 ```
 
 - **Erros:** `errors.Is(err, fireflower.ErrBusy)` para o que se trata no
@@ -84,6 +86,9 @@ reader, err := fireflower.OpenReader("./indice", time.Second) // Fase 2: reabre 
 - **IDs:** `uint64`, até 2^40 − 1. No `Doc`, zero é "sem ID" e pede um
   `ExternalID`. O documento 0, que outras linguagens podem criar, é achado e
   removido, mas não gravado, pelo Go.
+- **Um tipo só:** `OpenReader` devolve um `*Engine`, como `Open` com
+  `WithReadOnly`; gravar por ele dá `ErrReadOnly`. O código que busca não
+  precisa saber de qual dos dois veio.
 - **Sem `context.Context`:** o core não cancela uma busca no meio. Aceitar um
   contexto que não faz nada enganaria quem usa.
 
@@ -124,8 +129,8 @@ reader, err := fireflower.OpenReader("./indice", time.Second) // Fase 2: reabre 
 
 ### Fase 0: preparação (comum aos três bindings)
 
-- [ ] Core: levar a `typo-correction` para a `main`. A correção do `Reader`
-      que "volta no tempo" (PR 17) foi mergeada nela e **não está na `main`**.
+- [x] Core: levar a `typo-correction` para a `main`, com a correção do `Reader`
+      que "volta no tempo" (feito no PR 18 do core).
 - [ ] Core: criar a tag `v0.2.0`; este repositório passa a apontar para ela.
 - [ ] Escolher a licença (o core não tem uma).
 
@@ -140,14 +145,22 @@ reader, err := fireflower.OpenReader("./indice", time.Second) // Fase 2: reabre 
 
 **Pronto quando:** `make lib && go test -race ./...` passa, e o exemplo do README roda.
 
-### Fase 2: vários processos
+### Fase 2: vários processos (feita em 31/12/2026)
 
-- [ ] `OpenReader` com uma goroutine que confere e reabre; nenhuma busca paga
-      a reabertura (~12 ms por MB de WAL).
-- [ ] `WithMaxWALBytes` para quem grava.
-- [ ] Teste entre processos: um escritor grava e compacta, leitores nunca
+- [x] `OpenReader` com uma goroutine que confere e reabre; nenhuma busca paga
+      a reabertura (~12 ms por MB de WAL). Ela também fecha a instância antiga,
+      depois de esperar quem ainda a usa.
+- [x] `Refresh`, para conferir na hora, e `RefreshError`, para saber que o
+      leitor parou no tempo.
+- [x] `WithMaxWALBytes` para quem grava.
+- [x] Teste entre processos: um escritor grava e compacta, leitores nunca
       veem um commit pela metade nem voltam no tempo.
-- [ ] Teste de `Close` com 100 goroutines buscando.
+- [x] Teste de `Close` com 100 goroutines buscando.
+
+Medido com 4 goroutines buscando sem parar e o escritor gravando de mil em mil
+documentos: reabrir levou de 58 a 129 ms (17 a 72 ms com `WithMaxWALBytes` de 8
+MB), e a busca mais lenta nesse meio tempo, 2,6 ms (p99 de 42 µs, contra 40 µs
+sem reabertura).
 
 ### Fase 3: performance
 

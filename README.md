@@ -58,13 +58,34 @@ for _, hit := range top.Hits {
 - **Concorrência:** um `Engine` serve a todas as goroutines. Buscas não esperam
   gravações.
 - **Um escritor por banco.** `Batch` e `Index` esperam o lote aberto terminar;
-  `TryBatch` dá `ErrBusy`. Outro processo só abre o mesmo banco com
-  `WithReadOnly`, e vê o momento da abertura (reabrir sozinho é a Fase 2).
+  `TryBatch` dá `ErrBusy`. Os outros processos leem com `OpenReader`.
 - **Erros:** `errors.Is(err, fireflower.ErrBusy)`, ou `Code` em
   `*fireflower.Error`.
 - **Laço quente:** `SearchTopInto` reaproveita a memória e não aloca.
 - **Depois de editar muito,** chame `Compact`: ele tira do índice as versões
   antigas.
+
+### Ler de outro processo
+
+Enquanto um processo indexa, os outros buscam no mesmo banco:
+
+```go
+reader, err := fireflower.OpenReader("./indice", time.Second)
+if err != nil {
+	return err
+}
+defer reader.Close()
+
+top, err := reader.SearchTop("planeta", 10)
+```
+
+- **Acompanha sozinho:** a cada intervalo, uma goroutine confere se houve
+  gravação e reabre. As buscas não esperam por isso, e cada uma vê um commit
+  inteiro ou nada dele. Para não esperar o intervalo, chame `Refresh`.
+- **Se não conseguir reabrir,** continua respondendo com o último estado lido e
+  tenta de novo; `RefreshError` diz se isso está acontecendo.
+- **Atraso:** reabrir leva uns 12 ms por MB de gravações recentes. Se quem grava
+  faz cargas grandes, `WithMaxWALBytes` nele encurta esse tempo.
 
 A API inteira está nos comentários: `go doc -all .`
 

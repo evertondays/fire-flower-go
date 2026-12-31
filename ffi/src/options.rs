@@ -1,11 +1,14 @@
 //! As opções de `ff_open`, em JSON: abrir é raro, e uma opção nova não muda a
 //! assinatura da ABI.
 
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use serde::Deserialize;
 
-use fire_flower::{Config, Engine, Language, Stemming, TypoMode};
+use fire_flower::{Config, Engine, Language, Reader, Stemming, TypoMode};
 
-use crate::{Failure, Outcome};
+use crate::{Backend, Failure, Outcome};
 
 /// O que não vier fica no padrão do core. `languages`, `positions`, `stemming` e
 /// `inflections` ficam gravados na criação do banco.
@@ -20,9 +23,10 @@ struct Options {
     create_if_missing: Option<bool>,
     read_only: bool,
     typos: bool,
+    max_wal_bytes: Option<u64>,
 }
 
-pub(crate) fn open(path: &str, json: &str) -> Outcome<Engine> {
+pub(crate) fn open(path: &str, json: &str) -> Outcome<Backend> {
     let o: Options = if json.is_empty() {
         Options::default()
     } else {
@@ -48,8 +52,13 @@ pub(crate) fn open(path: &str, json: &str) -> Outcome<Engine> {
     if o.typos {
         config.typos = TypoMode::Missing;
     }
-    let engine = if o.read_only { Engine::open_read_only(path, config) } else { Engine::open(path, config) };
-    Ok(engine?)
+    config.max_wal_bytes = o.max_wal_bytes;
+    Ok(if o.read_only {
+        // Sem intervalo mínimo: quem decide quando conferir é o Go.
+        Backend::Reader { reader: Reader::open(path, config, Duration::ZERO)?, swapping: Mutex::new(()) }
+    } else {
+        Backend::Writer(Arc::new(Engine::open(path, config)?))
+    })
 }
 
 fn stemming(code: &str) -> Outcome<Stemming> {

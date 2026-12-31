@@ -14,7 +14,7 @@
 // trecho entre aspas é uma frase. Acentos e maiúsculas não importam.
 //
 // Um banco tem um só escritor, neste processo ou em outro. Os demais processos
-// abrem com WithReadOnly.
+// abrem com OpenReader, que acompanha o que o escritor grava.
 package fireflower
 
 // #include "fire_flower.h"
@@ -42,6 +42,10 @@ type Engine struct {
 	writer chan struct{}
 	// O lote aberto, para Close descartar.
 	batch atomic.Pointer[Batch]
+	// Fecha para terminar a goroutine de OpenReader; nil sem ela.
+	stop chan struct{}
+	// O erro da última conferência; nil se deu certo.
+	refreshErr atomic.Pointer[error]
 }
 
 // Open abre o banco da pasta path, criando-o se não existir.
@@ -49,12 +53,17 @@ type Engine struct {
 // Feche com Close. Um Engine esquecido é fechado quando o GC o coletar, mas até
 // lá o banco fica travado para outros escritores.
 func Open(path string, opts ...Option) (*Engine, error) {
-	if err := abiCheck(); err != nil {
-		return nil, err
-	}
 	var o options
 	for _, opt := range opts {
 		opt(&o)
+	}
+	return openWith(path, o, nil)
+}
+
+// openWith abre o banco; stop, se houver, é fechado junto com ele.
+func openWith(path string, o options, stop chan struct{}) (*Engine, error) {
+	if err := abiCheck(); err != nil {
+		return nil, err
 	}
 	encoded, err := json.Marshal(o)
 	if err != nil {
@@ -67,8 +76,13 @@ func Open(path string, opts ...Option) (*Engine, error) {
 	if err := check(C.ff_open(p, pn, j, jn, &handle, &out), out); err != nil {
 		return nil, err
 	}
-	e := &Engine{handle: handle, writer: make(chan struct{}, 1)}
-	e.cleanup = runtime.AddCleanup(e, func(h *C.ff_engine) { C.ff_close(h) }, handle)
+	e := &Engine{handle: handle, writer: make(chan struct{}, 1), stop: stop}
+	e.cleanup = runtime.AddCleanup(e, func(h *C.ff_engine) {
+		if stop != nil {
+			close(stop)
+		}
+		C.ff_close(h)
+	}, handle)
 	return e, nil
 }
 
@@ -77,6 +91,9 @@ func Open(path string, opts ...Option) (*Engine, error) {
 func (e *Engine) Close() error {
 	if !e.closing.CompareAndSwap(false, true) {
 		return nil
+	}
+	if e.stop != nil {
+		close(e.stop)
 	}
 	// O lote antes da trava: uma compactação em andamento pode estar esperando
 	// por ele, e a trava, pela compactação.

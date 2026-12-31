@@ -13,10 +13,12 @@
 //! `tests/header.rs`.
 #![allow(non_camel_case_types)]
 
+use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use fire_flower::{Engine, Error, OwnedBatch};
+use fire_flower::{Engine, Error, OwnedBatch, Reader};
 
 mod options;
 mod strings;
@@ -27,7 +29,7 @@ use strings::{Payload, text};
 
 /// Muda quando uma assinatura ou um formato daqui muda. O pacote Go confere na
 /// abertura se a biblioteca ligada é a dele.
-pub const FF_ABI_VERSION: u32 = 1;
+pub const FF_ABI_VERSION: u32 = 2;
 
 pub const FF_OK: i32 = 0;
 pub const FF_DB: i32 = 1;
@@ -50,7 +52,45 @@ pub const FF_WITH_LABELS: u32 = 1;
 pub const FF_WITH_EXTERNAL_IDS: u32 = 2;
 
 /// Um banco aberto. Pode ser usado por várias threads ao mesmo tempo.
-pub struct ff_engine(Arc<Engine>);
+pub struct ff_engine(Backend);
+
+/// O que um handle abre. A diferença de tamanho não pesa: há um por banco
+/// aberto, já no heap.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Backend {
+    Writer(Arc<Engine>),
+    /// Só leitura: `ff_refresh` troca a instância quando o banco muda, uma troca
+    /// por vez (`swapping`).
+    Reader { reader: Reader, swapping: Mutex<()> },
+}
+
+/// A instância que uma chamada usa do começo ao fim, mesmo que uma reabertura
+/// aconteça no meio dela.
+enum Current<'a> {
+    Writer(&'a Arc<Engine>),
+    Reader(Arc<Engine>),
+}
+
+impl Deref for Current<'_> {
+    type Target = Arc<Engine>;
+
+    fn deref(&self) -> &Arc<Engine> {
+        match self {
+            Current::Writer(engine) => engine,
+            Current::Reader(engine) => engine,
+        }
+    }
+}
+
+impl ff_engine {
+    /// Uma vez por chamada: duas podem ver momentos diferentes do banco.
+    fn current(&self) -> Current<'_> {
+        match &self.0 {
+            Backend::Writer(engine) => Current::Writer(engine),
+            Backend::Reader { reader, .. } => Current::Reader(reader.engine()),
+        }
+    }
+}
 
 /// Um lote aberto. Pode mudar de thread, mas só uma o usa por vez.
 pub struct ff_batch(OwnedBatch);
@@ -176,8 +216,8 @@ pub unsafe extern "C" fn ff_open(
     unsafe {
         guard(out, || {
             let path = text(path, path_len, "caminho")?;
-            let engine_open = options::open(path, text(options, options_len, "opções")?)?;
-            engine.write(Box::into_raw(Box::new(ff_engine(Arc::new(engine_open)))));
+            let backend = options::open(path, text(options, options_len, "opções")?)?;
+            engine.write(Box::into_raw(Box::new(ff_engine(backend))));
             Ok(ff_buf::EMPTY)
         })
     }
@@ -193,6 +233,46 @@ pub unsafe extern "C" fn ff_close(engine: *mut ff_engine) {
     if !engine.is_null() {
         let engine = unsafe { Box::from_raw(engine) };
         let _ = catch_unwind(AssertUnwindSafe(|| drop(engine)));
+    }
+}
+
+/// Quanto `ff_refresh` espera as chamadas que ainda usam a instância antiga.
+const OLD_INSTANCE_WAIT: Duration = Duration::from_secs(1);
+
+/// Num banco aberto só para leitura, confere se outro processo gravou e, se
+/// gravou, passa a ler o estado novo; `changed` diz se passou. Reabrir repete o
+/// WAL (~12 ms por MB); as outras chamadas continuam na instância antiga até a
+/// nova estar pronta. Num erro, a antiga continua valendo.
+///
+/// Num banco aberto para escrita não faz nada: ele já vê tudo.
+///
+/// # Safety
+/// `engine` aberto; `changed` e `out`, graváveis.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ff_refresh(engine: *const ff_engine, changed: *mut bool, out: *mut ff_buf) -> i32 {
+    unsafe {
+        guard(out, || {
+            let Backend::Reader { reader, swapping } = &(*engine).0 else {
+                changed.write(false);
+                return Ok(ff_buf::EMPTY);
+            };
+            // Sem a trava, duas trocas juntas segurariam a mesma instância
+            // antiga e esperariam uma pela outra.
+            let lock = swapping.lock().unwrap_or_else(|e| e.into_inner());
+            let old = reader.engine();
+            let reopened = reader.refresh_now()?;
+            drop(lock);
+            changed.write(reopened);
+            if reopened {
+                // Quem solta a instância por último a fecha. Que seja esta
+                // chamada, e não uma busca.
+                let started = Instant::now();
+                while Arc::strong_count(&old) > 1 && started.elapsed() < OLD_INSTANCE_WAIT {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            Ok(ff_buf::EMPTY)
+        })
     }
 }
 
@@ -220,7 +300,7 @@ pub unsafe extern "C" fn ff_search_top(
 ) -> i32 {
     unsafe {
         guard(out, || {
-            let engine = &(*engine).0;
+            let engine = (*engine).current();
             let found = engine.search_ranked(text(query, query_len, "consulta")?, k)?;
             for (i, hit) in found.hits.iter().take(k).enumerate() {
                 hits.add(i).write(ff_hit { id: hit.doc, score: hit.score });
@@ -266,7 +346,7 @@ pub unsafe extern "C" fn ff_search(
 ) -> i32 {
     unsafe {
         guard(out, || {
-            let found = (*engine).0.search(text(query, query_len, "consulta")?)?;
+            let found = (*engine).current().search(text(query, query_len, "consulta")?)?;
             ids.write(ff_ids::from(found));
             Ok(ff_buf::EMPTY)
         })
@@ -288,7 +368,7 @@ pub unsafe extern "C" fn ff_suggest(
     unsafe {
         guard(out, || {
             let mut payload = Payload::default();
-            for word in (*engine).0.suggest(text(prefix, prefix_len, "prefixo")?, limit)? {
+            for word in (*engine).current().suggest(text(prefix, prefix_len, "prefixo")?, limit)? {
                 payload.string(&word)?;
             }
             Ok(payload.into())
@@ -305,7 +385,7 @@ pub unsafe extern "C" fn ff_labels(engine: *const ff_engine, ids: *const u64, n:
     unsafe {
         guard(out, || {
             let mut payload = Payload::default();
-            payload.optional_strings(&(*engine).0.labels(strings::slice(ids, n))?)?;
+            payload.optional_strings(&(*engine).current().labels(strings::slice(ids, n))?)?;
             Ok(payload.into())
         })
     }
@@ -320,7 +400,7 @@ pub unsafe extern "C" fn ff_external_ids(engine: *const ff_engine, ids: *const u
     unsafe {
         guard(out, || {
             let mut payload = Payload::default();
-            payload.optional_strings(&(*engine).0.external_ids(strings::slice(ids, n))?)?;
+            payload.optional_strings(&(*engine).current().external_ids(strings::slice(ids, n))?)?;
             Ok(payload.into())
         })
     }
@@ -341,7 +421,7 @@ pub unsafe extern "C" fn ff_doc_by_external_id(
 ) -> i32 {
     unsafe {
         guard(out, || {
-            let doc = (*engine).0.doc_by_external_id(text(external_id, external_id_len, "ID externo")?)?;
+            let doc = (*engine).current().doc_by_external_id(text(external_id, external_id_len, "ID externo")?)?;
             found.write(doc.is_some());
             id.write(doc.unwrap_or_default());
             Ok(ff_buf::EMPTY)
@@ -355,7 +435,7 @@ pub unsafe extern "C" fn ff_doc_by_external_id(
 pub unsafe extern "C" fn ff_contains(engine: *const ff_engine, id: u64, found: *mut bool, out: *mut ff_buf) -> i32 {
     unsafe {
         guard(out, || {
-            found.write((*engine).0.contains(id)?);
+            found.write((*engine).current().contains(id)?);
             Ok(ff_buf::EMPTY)
         })
     }
@@ -367,7 +447,7 @@ pub unsafe extern "C" fn ff_contains(engine: *const ff_engine, id: u64, found: *
 pub unsafe extern "C" fn ff_stats(engine: *const ff_engine, stats: *mut ff_index_stats, out: *mut ff_buf) -> i32 {
     unsafe {
         guard(out, || {
-            let s = (*engine).0.stats()?;
+            let s = (*engine).current().stats()?;
             stats.write(ff_index_stats {
                 doc_count: s.doc_count,
                 total_len: s.total_len,
@@ -387,7 +467,7 @@ pub unsafe extern "C" fn ff_stats(engine: *const ff_engine, stats: *mut ff_index
 pub unsafe extern "C" fn ff_compact(engine: *const ff_engine, stats: *mut ff_compact_stats, out: *mut ff_buf) -> i32 {
     unsafe {
         guard(out, || {
-            let s = (*engine).0.compact()?;
+            let s = (*engine).current().compact()?;
             stats.write(ff_compact_stats { purged: s.purged as u64, emptied_words: s.emptied_words as u64 });
             Ok(ff_buf::EMPTY)
         })
@@ -408,7 +488,7 @@ pub unsafe extern "C" fn ff_batch_begin(
 ) -> i32 {
     unsafe {
         guard(out, || {
-            let engine = &(*engine).0;
+            let engine = (*engine).current();
             // O core só recusa no commit; aqui, antes de analisar os documentos.
             if engine.is_read_only() {
                 return Err(Error::ReadOnly.into());
