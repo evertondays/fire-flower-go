@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define FF_ABI_VERSION 1
+#define FF_ABI_VERSION 2
 
 #define FF_OK 0
 
@@ -95,6 +95,8 @@ int32_t ff_open(const uint8_t *path,
                 struct ff_buf *out);
 
 void ff_close(struct ff_engine *engine);
+
+int32_t ff_refresh(const struct ff_engine *engine, bool *changed, struct ff_buf *out);
 
 int32_t ff_search_top(const struct ff_engine *engine,
                       const uint8_t *query,

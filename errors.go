@@ -27,7 +27,7 @@ var (
 	// ErrOpen é um banco que não abriu: não existe, ou outro o tem aberto
 	// para escrita.
 	ErrOpen = &Error{"FF_OPEN", "o banco não abriu"}
-	// ErrReadOnly é uma gravação num banco aberto com WithReadOnly.
+	// ErrReadOnly é uma gravação num banco aberto só para leitura.
 	ErrReadOnly = &Error{"FF_READ_ONLY", "banco aberto só para leitura"}
 	// ErrBusy é TryBatch com outro lote aberto.
 	ErrBusy = &Error{"FF_BUSY", "outro lote está aberto"}

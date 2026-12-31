@@ -11,9 +11,10 @@ type options struct {
 	CreateIfMissing *bool     `json:"create_if_missing,omitempty"`
 	ReadOnly        bool      `json:"read_only,omitempty"`
 	Typos           bool      `json:"typos,omitempty"`
+	MaxWALBytes     *uint64   `json:"max_wal_bytes,omitempty"`
 }
 
-// Option configura Open.
+// Option configura Open e OpenReader.
 type Option func(*options)
 
 // WithLanguages escolhe os idiomas das stopwords ("pt", "en") de um banco
@@ -41,16 +42,23 @@ func WithStemming(code string) Option { return func(o *options) { o.Stemming = &
 func WithInflections(code string) Option { return func(o *options) { o.Inflections = &code } }
 
 // WithBlockCache é a memória do cache de blocos, em bytes (padrão: 256 MB, ou
-// 32 MB com WithReadOnly).
+// 32 MB só para leitura).
 func WithBlockCache(bytes uint64) Option { return func(o *options) { o.BlockCacheBytes = &bytes } }
 
 // WithCreateIfMissing diz se Open cria o banco quando a pasta não tem um
-// (padrão: sim; nunca com WithReadOnly).
+// (padrão: sim; nunca só para leitura).
 func WithCreateIfMissing(on bool) Option { return func(o *options) { o.CreateIfMissing = &on } }
 
 // WithReadOnly abre só para leitura, ao lado do processo que grava. A visão é a
-// do momento da abertura.
+// do momento da abertura, até você chamar Refresh; OpenReader a atualiza sozinho.
 func WithReadOnly() Option { return func(o *options) { o.ReadOnly = true } }
+
+// WithMaxWALBytes limita, em quem grava, a memória das gravações que ainda não
+// foram para os arquivos do índice (padrão: 64 MB; o log em disco chega a umas 2
+// vezes isso). Um leitor em outro processo repete esse log ao reabrir, a uns 12
+// ms por MB: com um valor menor, ele fica em dia mais rápido, e a gravação
+// descarrega mais vezes. Só para leitura, não faz nada.
+func WithMaxWALBytes(bytes uint64) Option { return func(o *options) { o.MaxWALBytes = &bytes } }
 
 // WithTypos corrige erros de digitação: uma palavra que não está no índice soma
 // as que estão a um erro dela. TopHits.Corrections diz o que foi corrigido.
