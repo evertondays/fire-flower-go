@@ -17,13 +17,20 @@
 // abrem com OpenReader, que acompanha o que o escritor grava.
 package fireflower
 
-// #include "fire_flower.h"
+/*
+#include "fire_flower.h"
+
+// O caminho quente: ver search.go.
+#cgo noescape ff_search
+#cgo nocallback ff_search
+#cgo noescape ff_suggest
+#cgo nocallback ff_suggest
+*/
 import "C"
 
 import (
 	"encoding/json"
 	"runtime"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -121,24 +128,35 @@ func (e *Engine) use() (*C.ff_engine, error) {
 func (e *Engine) release() { e.mu.RUnlock() }
 
 // Search devolve os IDs de todos os documentos que casam, em ordem crescente,
-// sem ranking.
+// sem ranking. Uma palavra frequente traz centenas de KB: num laço, prefira
+// SearchInto.
 func (e *Engine) Search(query string) ([]uint64, error) {
+	var ids []uint64
+	err := e.SearchInto(&ids, query)
+	return ids, err
+}
+
+// SearchInto é Search reaproveitando a memória de found, cujo conteúdo anterior
+// é sobrescrito: só aloca quando o resultado não cabe. Num erro, found fica
+// vazio.
+func (e *Engine) SearchInto(found *[]uint64, query string) error {
+	*found = (*found)[:0]
 	h, err := e.use()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer e.release()
 	q, qn := str(query)
 	var ids C.ff_ids
 	var out C.ff_buf
 	if err := check(C.ff_search(h, q, qn, &ids, &out), out); err != nil {
-		return nil, err
+		return err
 	}
-	if ids.ptr == nil {
-		return nil, nil
+	if ids.ptr != nil {
+		*found = append(*found, unsafe.Slice((*uint64)(ids.ptr), int(ids.len))...)
+		C.ff_ids_free(ids)
 	}
-	defer C.ff_ids_free(ids)
-	return slices.Clone(unsafe.Slice((*uint64)(ids.ptr), int(ids.len))), nil
+	return nil
 }
 
 // Suggest devolve até limit palavras do índice que começam com prefix, das mais
@@ -157,8 +175,12 @@ func (e *Engine) Suggest(prefix string, limit int) ([]string, error) {
 	if err := check(C.ff_suggest(h, p, pn, C.size_t(limit), &out), out); err != nil {
 		return nil, err
 	}
-	var words []string
-	for rest := (payload{take(out)}); rest.more(); {
+	rest := payload{take(out)}
+	if !rest.more() {
+		return nil, nil
+	}
+	words := make([]string, 0, min(limit, 16))
+	for rest.more() {
 		words = append(words, rest.next())
 	}
 	return words, nil

@@ -68,6 +68,7 @@ for _, hit := range top.Hits {
 err = engine.SearchTopInto(&top, "planeta", 10) // reaproveita os buffers de top
 
 ids, err := engine.Search(`"sistema solar"`) // todos os IDs, em ordem
+err = engine.SearchInto(&ids, "planeta")     // reaproveita ids
 words, err := engine.Suggest("pla", 10)
 
 batch, err := engine.TryBatch() // ErrBusy se houver outro lote aberto
@@ -162,15 +163,32 @@ documentos: reabrir levou de 58 a 129 ms (17 a 72 ms com `WithMaxWALBytes` de 8
 MB), e a busca mais lenta nesse meio tempo, 2,6 ms (p99 de 42 µs, contra 40 µs
 sem reabertura).
 
-### Fase 3: performance
+### Fase 3: performance (feita em 31/12/2026)
 
-| Medida | Meta |
-|---|---|
-| Chamada vazia | ≤ 0,1 µs (a prova deu 0,033) |
-| `SearchTop` k = 10, `t-mid` p50 | ≤ nativo + max(1 µs, 5%) |
-| `SearchTopInto` | 0 alocações |
-| Carga de 100k (lote de 10k) | ≥ 95% do nativo |
-| 8 goroutines buscando | escala como o teste multi-thread do Rust |
+`make bench` alterna um programa em Go (`bench/`) e um em Rust
+(`ffi/examples/native.rs`) que fazem o mesmo trabalho no mesmo banco, com a mesma
+compilação do core. Números com 100 mil artigos da Wikipédia e as consultas do
+core, num Ryzen 5 5600X com WSL2:
+
+| Medida | Meta | Resultado |
+|---|---|---|
+| Chamada vazia | ≤ 0,1 µs | 0,022 µs |
+| `SearchTop` k = 10, `t-mid` p50 | ≤ nativo + max(1 µs, 5%) | 30,4 µs contra 29,5 µs (+0,9 µs; 25 rodadas) |
+| `SearchTopInto` e `SearchInto` | 0 alocações | 0 |
+| Carga de 100k (lote de 10k) | ≥ 95% do nativo | 98% (14,8 s contra 14,6 s; 3 rodadas) |
+| 1, 2, 4 e 8 goroutines buscando | escala como o Rust | −3%, −1%, −3% e −5% |
+
+O que apareceu no caminho:
+
+- **Buscar todos os IDs de uma palavra frequente** (`Search`) tinha o p99 em 329
+  µs, contra 75 µs no Rust: cada resultado, de centenas de KB, era memória nova
+  para o Go alocar e coletar. `SearchInto` reaproveita o buffer: p99 de 81 µs.
+- **Consultas longas ficam de 2% a 5% mais lentas,** mais que o custo da
+  chamada (`rank-freq`: +7 µs em 181), com o mesmo código nativo dos dois lados.
+  Não é a thread nem a arena do `malloc`: os dois foram testados. A causa segue
+  em aberto.
+- **Rótulos** somam ~2,5 µs a uma busca de 10 resultados: são dez textos
+  copiados para o Go.
 
 ### Fase 4: distribuição
 
