@@ -4,7 +4,7 @@ PLATFORM := $(shell go env GOOS)_$(shell go env GOARCH)
 LIB := lib/$(PLATFORM)/libfire_flower_ffi.a
 TARGET := $(or $(CARGO_TARGET_DIR),ffi/target)
 
-.PHONY: lib header test
+.PHONY: lib header test bench
 
 # O objcopy tira os símbolos de depuração e o bitcode do LLVM que vem com a
 # biblioteca padrão do Rust: ninguém o usa, e o Go 1.26.11 recusa ligar uma
@@ -23,3 +23,8 @@ test: lib
 	cd ffi && cargo test --release --locked
 	go vet ./...
 	go test -race ./...
+
+# Compara com o core em Rust, chamado direto: ver bench/main.go.
+bench: lib
+	cd ffi && cargo build --release --locked --example native
+	go run ./bench compare -native $(TARGET)/release/examples/native -corpus $(CORPUS) -queries $(QUERIES) $(ARGS)

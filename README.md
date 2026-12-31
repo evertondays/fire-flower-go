@@ -61,7 +61,11 @@ for _, hit := range top.Hits {
   `TryBatch` dá `ErrBusy`. Os outros processos leem com `OpenReader`.
 - **Erros:** `errors.Is(err, fireflower.ErrBusy)`, ou `Code` em
   `*fireflower.Error`.
-- **Laço quente:** `SearchTopInto` reaproveita a memória e não aloca.
+- **Laço quente:** `SearchTopInto` e `SearchInto` reaproveitam a memória e não
+  alocam.
+- **Desempenho:** perto do core em Rust: cerca de 1 µs a mais numa busca típica
+  de 30 µs, e 98% da velocidade de carga
+  ([medidas](docs/plano.md#fase-3-performance-feita-em-31122026)).
 - **Depois de editar muito,** chame `Compact`: ele tira do índice as versões
   antigas.
 

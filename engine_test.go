@@ -305,6 +305,29 @@ func TestSearchTopIntoReusesMemory(t *testing.T) {
 	}
 }
 
+func TestSearchIntoReusesMemory(t *testing.T) {
+	e := open(t)
+	_, err := e.Index([]Doc{{ID: 1, Text: "mar"}, {ID: 2, Text: "mar"}, {ID: 3, Text: "rio"}})
+	must(t, err)
+	var ids []uint64
+	for query, want := range map[string][]uint64{"mar": {1, 2}, "rio": {3}, "nada": nil} {
+		must(t, e.SearchInto(&ids, query))
+		equal(t, query, ids, want)
+	}
+	must(t, e.SearchInto(&ids, "mar"))
+	if n := testing.AllocsPerRun(100, func() { must(t, e.SearchInto(&ids, "mar")) }); n != 0 {
+		t.Errorf("%v alocações por busca", n)
+	}
+	wantErr(t, e.SearchInto(&ids, "\xff"), ErrArgument)
+	equal(t, "depois de um erro", ids, nil)
+	// Search devolve memória própria a cada chamada.
+	first, err := e.Search("mar")
+	must(t, err)
+	_, err = e.Search("rio")
+	must(t, err)
+	equal(t, "primeira busca", first, []uint64{1, 2})
+}
+
 func TestClosed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "indice")
 	e, err := Open(path)

@@ -19,11 +19,44 @@ func benchEngine(b *testing.B) *Engine {
 	return e
 }
 
+// A travessia do cgo, sem trabalho do outro lado.
+func BenchmarkEmptyCall(b *testing.B) {
+	for b.Loop() {
+		abiCheck()
+	}
+}
+
 // Contains de um documento é a chamada mais barata que lê o banco.
 func BenchmarkContains(b *testing.B) {
 	e := benchEngine(b)
 	for b.Loop() {
 		e.Contains(5)
+	}
+}
+
+// Todos os IDs de uma palavra que está em todos os documentos.
+func BenchmarkSearch(b *testing.B) {
+	e := benchEngine(b)
+	b.Run("novo", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			e.Search("mar")
+		}
+	})
+	b.Run("reaproveitado", func(b *testing.B) {
+		b.ReportAllocs()
+		var ids []uint64
+		for b.Loop() {
+			e.SearchInto(&ids, "mar")
+		}
+	})
+}
+
+func BenchmarkSuggest(b *testing.B) {
+	e := benchEngine(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		e.Suggest("p", 10)
 	}
 }
 
