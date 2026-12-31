@@ -1,0 +1,75 @@
+[
+  {
+    "name": "busca",
+    "options": {"languages": ["pt", "en"]},
+    "docs": [
+      {"id": 1, "title": "Coração do Brasil", "text": "O coração do Brasil fica no planalto central."},
+      {"id": 2, "title": "Estudante", "text": "Coração de estudante, uma canção sobre a juventude."},
+      {"id": 3, "title": "A casa de papel", "text": "Uma série sobre um assalto."},
+      {"id": 4, "title": "Papelaria", "text": "A casa vende caderno, lápis e papel."},
+      {"id": 1099511627775, "title": "Último", "text": "O maior identificador possível: planalto."}
+    ],
+    "search": [
+      {"query": "CORACAO", "ids": [1, 2]},
+      {"query": "coração bras*", "ids": [1]},
+      {"query": "\"coração do brasil\"", "ids": [1]},
+      {"query": "casa de papel", "ids": [3, 4]},
+      {"query": "\"casa de papel\"", "ids": [3]},
+      {"query": "planalto", "ids": [1, 1099511627775]},
+      {"query": "papel*", "ids": [3, 4]},
+      {"query": "inexistente", "ids": []},
+      {"query": "de", "ids": []},
+      {"query": "", "ids": []}
+    ],
+    "top": [
+      {"query": "coração", "k": 10, "ids": [1, 2], "total": 2},
+      {"query": "papel", "k": 1, "ids": [3], "total": 2},
+      {"query": "papel", "k": 0, "ids": [], "total": 2}
+    ],
+    "suggest": [
+      {"prefix": "pap", "limit": 10, "words": ["papel", "papelaria"]},
+      {"prefix": "PAP", "limit": 1, "words": ["papel"]},
+      {"prefix": "xyz", "limit": 10, "words": []}
+    ]
+  },
+  {
+    "name": "edição",
+    "options": {},
+    "docs": [
+      {"id": 1, "text": "maçã verde"},
+      {"id": 2, "text": "maçã vermelha"},
+      {"id": 3, "text": "pera verde"}
+    ],
+    "replace": [{"id": 1, "text": "banana madura"}],
+    "delete": [3],
+    "search": [
+      {"query": "maçã", "ids": [2]},
+      {"query": "verde", "ids": []},
+      {"query": "banana", "ids": [1]}
+    ],
+    "top": [{"query": "maçã", "k": 10, "ids": [2], "total": 1}],
+    "suggest": []
+  },
+  {
+    "name": "stemming de plural",
+    "options": {"stemming": "pt-plural"},
+    "docs": [
+      {"id": 1, "text": "planeta azul"},
+      {"id": 2, "text": "planetas distantes"}
+    ],
+    "search": [
+      {"query": "planetas", "ids": [1, 2]},
+      {"query": "planeta", "ids": [1, 2]}
+    ],
+    "top": [],
+    "suggest": []
+  },
+  {
+    "name": "sem stopwords",
+    "options": {"languages": []},
+    "docs": [{"id": 1, "text": "o rato"}, {"id": 2, "text": "rato"}],
+    "search": [{"query": "o rato", "ids": [1]}],
+    "top": [],
+    "suggest": []
+  }
+]

@@ -39,6 +39,7 @@ biblioteca é grande demais para cinco plataformas num módulo só.
 | ABI C neste repositório (`ffi/`) | só o Go precisa dela: PHP e Python falam direto com o Rust | crate no core: fica para quando houver um segundo usuário |
 | Um módulo Go por plataforma para as bibliotecas, escolhido por *build tag* | cada um baixa só a sua (~15 MB). É o que o DuckDB faz | tudo num módulo: ~75 MB por versão para todo mundo |
 | Porte em Go puro: não | ainda precisaria do RocksDB em cgo, e duplicaria análise, ranking e formato | |
+| Cada documento cruza a fronteira numa chamada, por ponteiro | sem cópia: 33 ns não pesam perto da análise do texto | o lote empacotado num buffer só, previsto antes: uma cópia a mais de cada texto |
 | Go 1.26 ou mais novo | são as versões com suporte (1.26 e 1.27) | |
 
 ## API
@@ -61,7 +62,7 @@ for _, hit := range top.Hits {
 	fmt.Println(hit.ID, hit.Score, hit.Label, hit.ExternalID)
 }
 
-err = engine.SearchTopInto("planeta", &top) // reaproveita os buffers de top
+err = engine.SearchTopInto(&top, "planeta", 10) // reaproveita os buffers de top
 
 ids, err := engine.Search(`"sistema solar"`) // todos os IDs, em ordem
 words, err := engine.Suggest("pla", 10)
@@ -72,14 +73,14 @@ batch.Add(fireflower.Doc{ID: 1, Text: "texto novo"})
 batch.Delete(2)
 err = batch.Commit()
 
-reader, err := fireflower.OpenReader("./indice", time.Second) // reabre sozinho
+reader, err := fireflower.OpenReader("./indice", time.Second) // Fase 2: reabre sozinho
 ```
 
 - **Erros:** `errors.Is(err, fireflower.ErrBusy)` para o que se trata no
   código, e `*fireflower.Error` com `Code` (`FF_*`) para o resto.
-- **IDs:** `uint64`, de 0 a 2^40 − 1. No `Doc`, um ID zero sem `ExternalID`
-  é ambíguo (o zero é um ID válido): a Fase 1 decide entre `*uint64` e um
-  construtor. O exemplo acima usa a forma mais simples.
+- **IDs:** `uint64`, até 2^40 − 1. No `Doc`, zero é "sem ID" e pede um
+  `ExternalID`. O documento 0, que outras linguagens podem criar, é achado e
+  removido, mas não gravado, pelo Go.
 - **Sem `context.Context`:** o core não cancela uma busca no meio. Aceitar um
   contexto que não faz nada enganaria quem usa.
 
@@ -89,21 +90,22 @@ reader, err := fireflower.OpenReader("./indice", time.Second) // reabre sozinho
   resultado em parâmetros de saída.
 - **Mensagem de erro num buffer de saída,** nunca numa variável por thread:
   uma goroutine pode trocar de thread entre duas chamadas.
-- **Um lote cruza a fronteira de uma vez,** num buffer só (tamanhos e bytes
-  em sequência). Um vetor de structs com strings do Go violaria as regras de
-  ponteiros do cgo.
+- **Textos entram por ponteiro e tamanho,** um argumento cada. Um vetor de
+  structs com strings do Go violaria as regras de ponteiros do cgo.
 - Busca, rótulos e IDs externos na mesma chamada, lidos da mesma instância do
   banco: em duas chamadas, uma reabertura do `Reader` no meio misturaria dois
   momentos do índice.
 - `catch_unwind` em toda função; pânico vira `FF_PANIC`.
-- Cabeçalho gerado pelo cbindgen e conferido no CI (o gerado é igual ao do
-  repositório).
+- Cabeçalho gerado pelo cbindgen; um teste confere que o do repositório é
+  igual (`make header` o atualiza).
 - `ff_abi_version()`: o pacote Go confere na abertura se a biblioteca é a dele.
 
 ## Pontos de atenção
 
 1. **Fechar enquanto alguém busca.** O `Engine` guarda um `RWMutex`: `Close`
-   espera as chamadas em andamento, e depois dele tudo dá `ErrClosed`.
+   descarta o lote aberto, espera as chamadas em andamento, e depois dele tudo
+   dá `ErrClosed`. O lote vem antes da espera: uma compactação em andamento
+   pode estar esperando por ele.
 2. **Esquecer o `Close`.** `runtime.AddCleanup` solta o banco, como rede de
    segurança; a documentação pede `defer engine.Close()`.
 3. **Cada chamada cgo longa prende uma thread do sistema.** Buscas levam µs;
@@ -124,14 +126,14 @@ reader, err := fireflower.OpenReader("./indice", time.Second) // reabre sozinho
 - [ ] Core: criar a tag `v0.2.0`; este repositório passa a apontar para ela.
 - [ ] Escolher a licença (o core não tem uma).
 
-### Fase 1: usável localmente
+### Fase 1: usável localmente (feita em 31/12/2026)
 
-- [ ] `ffi/`: a ABI C completa, com testes em Rust e o cabeçalho gerado.
-- [ ] Pacote Go: `Open`, `Close`, `Index`, `Delete`, `TryBatch`, `Search`,
+- [x] `ffi/`: a ABI C completa, com testes em Rust e o cabeçalho gerado.
+- [x] Pacote Go: `Open`, `Close`, `Index`, `Delete`, `TryBatch`, `Search`,
       `SearchTop`, `Suggest`, `Labels`, `ExternalIDs`, `Compact`, `Stats`.
-- [ ] `make lib` compila a biblioteca da plataforma atual.
-- [ ] Testes, incluindo `-race` e os casos de conformidade (abaixo).
-- [ ] CI no Linux x86_64 com Go 1.26 e 1.27.
+- [x] `make lib` compila a biblioteca da plataforma atual.
+- [x] Testes, incluindo `-race` e os casos de conformidade (abaixo).
+- [x] CI no Linux x86_64 com Go 1.26 e 1.27.
 
 **Pronto quando:** `make lib && go test -race ./...` passa, e o exemplo do README roda.
 
@@ -184,4 +186,3 @@ suporte. Com `go 1.26` no `go.mod`, o próprio Go baixa a versão certa.
 
 1. O caminho do módulo: `github.com/evertondays/fire-flower-go`, com o pacote
    chamado `fireflower`. Mudar depois do 1.0 quebra quem usa.
-2. Um ID zero explícito no `Doc` (ver a API): decidir no começo da Fase 1.
