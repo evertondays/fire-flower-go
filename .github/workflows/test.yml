@@ -1,0 +1,90 @@
+# Compila a biblioteca nativa uma vez e roda os testes em cada versão do Go.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lib:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # O RocksDB é compilado do fonte (C++) e o bindgen precisa da libclang.
+      - name: Dependências do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev
+
+      # A versão do core: com a `stable`, o clippy ganha avisos a cada Rust novo.
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          components: clippy
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ffi/target
+          key: lib-${{ runner.os }}-${{ hashFiles('ffi/Cargo.lock') }}
+
+      - name: Biblioteca
+        run: make lib
+
+      - name: Clippy e testes da ABI
+        working-directory: ffi
+        run: |
+          cargo clippy --release --locked --all-targets -- -D warnings
+          cargo test --release --locked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lib-linux-amd64
+          path: lib/linux_amd64/libfire_flower_ffi.a
+          retention-days: 7
+
+  go:
+    needs: lib
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.26", "1.27"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lib-linux-amd64
+          path: lib/linux_amd64
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+
+      - name: gofmt e vet
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+
+      # Um banco gravado por outra compilação do core, para o teste abrir.
+      - name: Banco da CLI publicada
+        run: |
+          mkdir "$RUNNER_TEMP/cli"
+          echo '{"id":1,"title":"Brasil","text":"O coração do Brasil","external_id":"br"}' > "$RUNNER_TEMP/cli/docs.jsonl"
+          echo '{"id":2,"title":"Canção","text":"Coração de estudante"}' >> "$RUNNER_TEMP/cli/docs.jsonl"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/cli:/data" \
+            ghcr.io/evertondays/fire-flower:main index-jsonl db docs.jsonl
+          echo "FF_CLI_DB=$RUNNER_TEMP/cli/db" >> "$GITHUB_ENV"
+
+      - name: Testes com o detector de corridas
+        run: go test -race -count=1 -v ./...
+
+      - name: Testes com a verificação de ponteiros do cgo
+        run: GOEXPERIMENT=cgocheck2 go test -count=1 ./...
