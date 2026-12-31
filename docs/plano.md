@@ -28,6 +28,9 @@ Go 1.25 nesta máquina (Ryzen 5 5600X, Linux x86_64):
 | Binário Go final | 22 MB |
 | Compilar o core e o RocksDB do zero | 3 min 21 s |
 
+Na Fase 1, sem o bitcode do LLVM que o Go 1.26.11 recusa, a biblioteca caiu para
+50 MB (~11 MB com gzip).
+
 Isso confirma a arquitetura e mostra o que decide a distribuição: a
 biblioteca é grande demais para cinco plataformas num módulo só.
 

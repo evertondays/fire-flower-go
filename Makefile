@@ -6,11 +6,14 @@ TARGET := $(or $(CARGO_TARGET_DIR),ffi/target)
 
 .PHONY: lib header test
 
+# O objcopy tira os símbolos de depuração e o bitcode do LLVM que vem com a
+# biblioteca padrão do Rust: ninguém o usa, e o Go 1.26.11 recusa ligar uma
+# biblioteca que o tenha ("disallowed LTO section").
 lib:
 	cd ffi && cargo build --release --locked
 	mkdir -p $(dir $(LIB))
 	cp $(TARGET)/release/libfire_flower_ffi.a $(LIB)
-	strip -S $(LIB)
+	objcopy --strip-debug --remove-section .llvmbc --remove-section .llvmcmd $(LIB)
 
 # Depois de mudar a ABI.
 header:
