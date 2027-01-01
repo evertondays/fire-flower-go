@@ -3,9 +3,9 @@
 O [fire-flower](https://github.com/evertondays/fire-flower) para Go: busca
 full-text embutida, no mesmo processo, sem servidor.
 
-> **Estado: usável, compilando a biblioteca.** Funciona no Linux x86_64. Ainda
-> não dá para usar só com `go get`: a biblioteca pronta por plataforma é a
-> Fase 4 do [plano](docs/plano.md).
+> **Estado: usável, compilando a biblioteca.** Ainda não dá para usar só com `go
+> get`: as bibliotecas por plataforma estão prontas para publicar, mas não foram
+> publicadas (Fase 4 do [plano](docs/plano.md#para-publicar)).
 
 ## Compilar
 
@@ -21,16 +21,37 @@ make lib
 make test
 ```
 
+Sem o Rust, mas com o Docker, a mesma biblioteca sai com:
+
+```bash
+scripts/lib-docker.sh linux_amd64
+```
+
 Para usar em outro projeto, suba o módulo dele para o Go 1.26 (o próprio Go
-baixa a versão, se faltar) e aponte para esta pasta:
+baixa a versão, se faltar) e aponte para esta pasta. O `go.work` só vale na sua
+máquina: não o inclua no git.
 
 ```bash
 go get go@1.26
 ```
 
 ```bash
-go mod edit -require github.com/evertondays/fire-flower-go@v0.0.0 -replace github.com/evertondays/fire-flower-go=/caminho/para/fire-flower-go
+go work init . /caminho/para/fire-flower-go
 ```
+
+## Plataformas
+
+| Plataforma | Observação |
+|---|---|
+| Linux x86_64 e ARM de 64 bits | glibc 2.31 em diante (Debian 11, Ubuntu 20.04) |
+| Alpine (musl), nas duas arquiteturas | compile com `-tags=musl`: o Go não distingue as duas libc |
+| macOS 12 em diante | Intel e Apple Silicon |
+| Windows x86_64 | com o MinGW-w64 para UCRT, GCC 14 em diante (MSYS2 UCRT64 ou WinLibs) |
+
+Todas precisam de um compilador C++, por causa do cgo. No Linux, o programa
+pronto precisa da `libstdc++` onde for rodar: as imagens `debian`, com o pacote
+`libstdc++6`, e `gcr.io/distroless/cc` servem; `scratch`, não. No Windows, `go
+build -ldflags "-extldflags -static"` deixa tudo num `.exe` só.
 
 ## Usar
 
@@ -91,7 +112,8 @@ top, err := reader.SearchTop("planeta", 10)
 - **Atraso:** reabrir leva uns 12 ms por MB de gravações recentes. Se quem grava
   faz cargas grandes, `WithMaxWALBytes` nele encurta esse tempo.
 
-A API inteira está nos comentários: `go doc -all .`
+A API inteira está nos comentários: `go doc -all .` Em
+[examples/http](examples/http/main.go) há um serviço de busca com `net/http`.
 
 ## Fire Flower
 

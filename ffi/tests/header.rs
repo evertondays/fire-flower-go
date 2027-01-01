@@ -28,11 +28,11 @@ fn header_matches_the_code() {
     bindings.write(&mut generated);
     let generated = String::from_utf8(generated).unwrap();
 
-    let path = root.join("../include/fire_flower.h");
+    let path = root.join("../fire_flower.h");
     if std::env::var_os("FF_UPDATE_HEADER").is_some() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &generated).unwrap();
     }
     let committed = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(committed == generated, "include/fire_flower.h está velho: rode com FF_UPDATE_HEADER=1");
+    assert!(committed == generated, "fire_flower.h está velho: rode com FF_UPDATE_HEADER=1");
 }

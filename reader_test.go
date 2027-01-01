@@ -269,6 +269,11 @@ func TestWriterProcess(t *testing.T) {
 			_, err := e.Compact()
 			must(t, err)
 		}
+		// Rajadas: uma abertura pode não achar brecha entre compactações sem
+		// pausa, e numa máquina rápida tudo acabaria antes da primeira.
+		if i%30 == 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }
 
@@ -300,7 +305,10 @@ func TestReaderFollowsAnotherProcess(t *testing.T) {
 
 	var wg sync.WaitGroup
 	var states atomic.Int64
-	for range 8 {
+	// Buscas sem pausa em todos os núcleos deixariam quem grava e quem reabre sem
+	// CPU: numa máquina pequena, nenhuma abertura cabe entre duas compactações.
+	readers := max(1, min(8, runtime.NumCPU()-2))
+	for range readers {
 		wg.Go(func() {
 			var top TopHits
 			last := uint64(0)
@@ -343,16 +351,16 @@ func TestReaderFollowsAnotherProcess(t *testing.T) {
 	wg.Wait()
 	written.Wait()
 	must(t, childErr)
-	must(t, r.RefreshError())
 	_, err = r.Refresh()
 	must(t, err)
+	must(t, r.RefreshError())
 	stats, err := r.Stats()
 	must(t, err)
 	if stats.Docs != 1+2*childCommits {
 		t.Errorf("no fim: %+v", stats)
 	}
-	if states.Load() < 16 {
+	if states.Load() < int64(2*readers) {
 		t.Errorf("os leitores viram só %d mudanças", states.Load())
 	}
-	t.Logf("%d mudanças vistas por 8 leitores", states.Load())
+	t.Logf("%d mudanças vistas por %d leitores", states.Load(), readers)
 }

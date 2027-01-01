@@ -147,7 +147,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 [[package]]
 name = "fire-flower"
 version = "0.1.0"
-source = "git+https://github.com/evertondays/fire-flower?rev=cc4679a458cbc0132269324336b59cc42d304435#cc4679a458cbc0132269324336b59cc42d304435"
+source = "git+https://github.com/evertondays/fire-flower?rev=e5648bad8cb3e4562508cc5d31966b7ee213e553#e5648bad8cb3e4562508cc5d31966b7ee213e553"
 dependencies = [
  "arc-swap",
  "rocksdb",

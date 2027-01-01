@@ -1,4 +1,5 @@
 target/
-lib/
+dist/
+lib/*/*.a
 *.test
 *.out

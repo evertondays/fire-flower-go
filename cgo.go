@@ -1,8 +1,8 @@
 package fireflower
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/include
-#cgo linux,amd64 LDFLAGS: -L${SRCDIR}/lib/linux_amd64 -lfire_flower_ffi -lstdc++ -lm -ldl -lpthread
+// O cabeçalho fica nesta pasta porque `go mod vendor` só copia pastas com
+// código Go. A biblioteca vem do módulo da plataforma: ver link_*.go.
 #include "fire_flower.h"
 */
 import "C"

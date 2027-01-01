@@ -97,7 +97,8 @@ func (e *Engine) Refresh() (changed bool, err error) {
 
 // RefreshError é o erro da última conferência, ou nil se ela deu certo. Com um
 // erro, as buscas de um OpenReader respondem com um estado antigo: é o que uma
-// verificação de saúde do serviço deve olhar.
+// verificação de saúde do serviço deve olhar. Um erro isolado é normal enquanto
+// quem grava compacta sem parar; um que continua, não.
 func (e *Engine) RefreshError() error {
 	if err := e.refreshErr.Load(); err != nil {
 		return *err

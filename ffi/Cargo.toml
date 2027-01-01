@@ -13,7 +13,7 @@ name = "fire_flower_ffi"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-fire-flower = { git = "https://github.com/evertondays/fire-flower", rev = "cc4679a458cbc0132269324336b59cc42d304435", default-features = false }
+fire-flower = { git = "https://github.com/evertondays/fire-flower", rev = "e5648bad8cb3e4562508cc5d31966b7ee213e553", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

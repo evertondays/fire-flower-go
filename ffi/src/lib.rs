@@ -9,7 +9,7 @@
 //! - um pânico vira `FF_PANIC`, em vez de derrubar o processo.
 //!
 //! Textos entram como ponteiro e tamanho, em UTF-8, e só são lidos durante a
-//! chamada. O cabeçalho (`include/fire_flower.h`) é gerado daqui: ver
+//! chamada. O cabeçalho (`fire_flower.h`) é gerado daqui: ver
 //! `tests/header.rs`.
 #![allow(non_camel_case_types)]
 

@@ -1,0 +1,176 @@
+# Compila a biblioteca nativa de cada plataforma, roda os testes nela e faz `go
+# get` do conjunto numa imagem sem Rust. Não publica nada: o que for para o
+# fire-flower-go-libs sai do artefato `release`.
+#
+# Só roda quando muda o que entra nas bibliotecas: num repositório privado, um
+# minuto de macOS custa dez de Linux.
+name: libs
+
+on:
+  pull_request:
+    paths:
+      - ffi/**
+      - fire_flower.h
+      - lib/**
+      - link_*.go
+      - scripts/**
+      - .github/workflows/libs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # O Windows é compilação cruzada, a partir do Linux.
+  build:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux_amd64, runner: ubuntu-24.04 }
+          - { platform: linux_amd64_musl, runner: ubuntu-24.04 }
+          - { platform: windows_amd64, runner: ubuntu-24.04 }
+          - { platform: linux_arm64, runner: ubuntu-24.04-arm }
+          - { platform: linux_arm64_musl, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: ffi/target/docker
+          # Scripts novos podem trazer outro compilador: não reaproveita o cache.
+          key: libs-${{ matrix.platform }}-${{ hashFiles('scripts/lib*.sh') }}-${{ hashFiles('ffi/Cargo.lock') }}
+          restore-keys: libs-${{ matrix.platform }}-${{ hashFiles('scripts/lib*.sh') }}-
+
+      - name: Biblioteca
+        run: scripts/lib-docker.sh ${{ matrix.platform }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lib-${{ matrix.platform }}
+          path: lib/${{ matrix.platform }}/libfire_flower_ffi.a
+          retention-days: 1
+
+  # As duas arquiteturas num job só, compiladas e testadas: o Rosetta roda os
+  # testes de Intel.
+  darwin:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ffi/target
+          key: libs-darwin-${{ hashFiles('scripts/lib.sh') }}-${{ hashFiles('ffi/Cargo.lock') }}
+          restore-keys: libs-darwin-${{ hashFiles('scripts/lib.sh') }}-
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Bibliotecas
+        run: |
+          scripts/lib.sh darwin_arm64
+          scripts/lib.sh darwin_amd64
+
+      - name: Testes em Apple Silicon
+        run: go test -count=1 ./...
+
+      - name: Testes em Intel
+        run: CGO_ENABLED=1 GOARCH=amd64 go test -count=1 ./...
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lib-darwin
+          path: lib/darwin_*/libfire_flower_ffi.a
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux_amd64, runner: ubuntu-24.04 }
+          - { platform: linux_arm64, runner: ubuntu-24.04-arm }
+          - { platform: linux_amd64_musl, runner: ubuntu-24.04, image: "golang:1.27-alpine" }
+          - { platform: linux_arm64_musl, runner: ubuntu-24.04-arm, image: "golang:1.27-alpine" }
+          - { platform: windows_amd64, runner: windows-2025 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lib-${{ matrix.platform }}
+          path: lib/${{ matrix.platform }}
+
+      - if: ${{ !matrix.image }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - if: ${{ !matrix.image }}
+        name: Testes
+        run: go test -count=1 ./...
+
+      - if: ${{ matrix.image }}
+        name: Testes no Alpine
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} \
+            sh -c 'apk add --no-cache g++ && go test -buildvcs=false -tags=musl -count=1 ./...'
+
+  # O `go get` de quem usa o pacote, contra um proxy com o que seria publicado.
+  release:
+    needs: [build, darwin]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Montar
+        run: |
+          cp -r artifacts/lib-darwin/* lib/
+          rm -r artifacts/lib-darwin
+          for dir in artifacts/lib-*; do
+            cp "$dir"/* "lib/${dir#artifacts/lib-}/"
+          done
+          go run ./scripts/release -version v0.0.1-test
+
+      - name: go get sem Rust
+        run: |
+          scripts/release-test.sh golang:1.27
+          scripts/release-test.sh golang:1.26-bookworm
+          scripts/release-test.sh golang:1.27-alpine -tags=musl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/fire-flower-go-libs
+          retention-days: 1
