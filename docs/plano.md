@@ -190,7 +190,7 @@ O que apareceu no caminho:
 - **Rótulos** somam ~2,5 µs a uma busca de 10 resultados: são dez textos
   copiados para o Go.
 
-### Fase 4: distribuição (preparada em 31/12/2026, não publicada)
+### Fase 4: distribuição, feita em 31/12/2026 (v0.1.0)
 
 - [x] Módulos de biblioteca por plataforma (`lib/<plataforma>/`), escolhidos por
       *build tag* (`link_*.go`): linux amd64 e arm64, em glibc e musl, darwin
@@ -201,41 +201,39 @@ O que apareceu no caminho:
       `msvcrt`, não ligam nos ambientes de hoje.
 - [x] Windows sem corrupção de memória: no MinGW, o destrutor de uma variável de
       thread roda depois de a memória dela ser liberada, e o do `PerfContext` do
-      RocksDB derrubava o processo em ~1 de cada 150 execuções da suíte.
+      RocksDB derrubava o processo de vez em quando (2 de 108 execuções da suíte,
+      12 em paralelo).
       `scripts/lib.sh` compila sem ele e recusa outro destrutor assim. Abrir para
       gravar também insiste por até 1 s: o Windows nega a troca do `CURRENT`
       enquanto um leitor o lê.
 - [x] CI das sete plataformas (`libs.yml`): compila, roda os testes em cada uma e
       faz `go get` do conjunto numa imagem sem Rust, contra um proxy local.
 - [x] Build tag para musl (`-tags=musl`) e exemplo com `net/http`.
-- [ ] Publicar (abaixo).
+- [x] Publicar a `v0.1.0`, com a licença MIT.
 
 **Pronto quando:** `go get` seguido do exemplo do README funciona na imagem
-`golang:1.27`. Já funciona com o proxy local; falta com o que for publicado.
+`golang:1.27`.
 
 **O que o Go baixa:** `go build` com o `go.mod` pronto (um CI, um Dockerfile) só
 baixa a plataforma usada. `go get`, `go mod tidy` e `go mod download` baixam
 todas, ~80 MB, porque olham as importações de todas as *build tags*. A única
 saída seria cada um importar o módulo da sua plataforma à mão.
 
-#### Para publicar
+#### Para publicar uma versão
 
-Depende de decisões do dono do projeto: a licença, a versão do core e abrir os
-repositórios (com um privado, `go get` só funciona para quem tem acesso).
+As bibliotecas ficam no
+[fire-flower-go-libs](https://github.com/evertondays/fire-flower-go-libs), e a
+versão delas só muda quando muda algo em `ffi/` ou nos scripts. Uma tag publicada
+não se refaz: o proxy do Go guarda o que ela tinha.
 
-1. Core: fazer o merge da correção do `Reader` no Windows (PR 19 do core, que
-   `ffi/Cargo.toml` já usa), escolher a licença e criar a tag `v0.2.0`; apontar
-   `ffi/Cargo.toml` para ela.
-2. Criar o repositório `fire-flower-go-libs`, com a licença.
-3. Rodar o workflow `libs`, baixar o artefato `release` e pôr o conteúdo nele, com
-   uma tag por módulo: `linux_amd64/v0.1.0`, `linux_arm64/v0.1.0`…
-4. Aqui: trocar o `replace` do `go.mod` pelas versões publicadas (`go run
-   ./scripts/release` mostra como fica, em `dist/fire-flower-go/go.mod`), rodar
-   `go mod tidy` e criar a tag `v0.1.0`.
-5. `go get` numa imagem `golang:1.27`, agora sem o proxy local.
-
-Depois disso, `make lib` continua servindo a quem desenvolve aqui, com um
-`go.work` que inclua `lib/<plataforma>`.
+1. Um PR com a mudança em `ffi/`. Se o `Cargo.lock` mudou, rodar
+   `scripts/notices.py`. O workflow `libs` compila e testa as sete plataformas.
+2. Baixar o artefato `release` desse workflow, pôr o conteúdo no
+   `fire-flower-go-libs` e criar uma tag por módulo: `linux_amd64/v0.1.0`,
+   `linux_arm64/v0.1.0`…
+3. Outro PR, aqui, com as versões novas no `go.mod` e `GOWORK=off go mod tidy`.
+4. Com o merge feito, criar a tag deste módulo e testar o `go get` numa imagem
+   `golang`.
 
 ## Conformidade entre linguagens
 
