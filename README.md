@@ -46,11 +46,12 @@ go work init . /caminho/para/fire-flower-go
 | Linux x86_64 e ARM de 64 bits | glibc 2.31 em diante (Debian 11, Ubuntu 20.04) |
 | Alpine (musl), nas duas arquiteturas | compile com `-tags=musl`: o Go não distingue as duas libc |
 | macOS 12 em diante | Intel e Apple Silicon |
-| Windows x86_64 | com o GCC do MinGW-w64 |
+| Windows x86_64 | com o GCC 14 do MinGW-w64, ou mais novo |
 
 Todas precisam de um compilador C++, por causa do cgo. No Linux, o programa
 pronto precisa da `libstdc++` onde for rodar: as imagens `debian`, com o pacote
-`libstdc++6`, e `gcr.io/distroless/cc` servem; `scratch`, não.
+`libstdc++6`, e `gcr.io/distroless/cc` servem; `scratch`, não. No Windows, `go
+build -ldflags "-extldflags -static"` deixa tudo num `.exe` só.
 
 ## Usar
 

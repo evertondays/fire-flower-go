@@ -269,6 +269,11 @@ func TestWriterProcess(t *testing.T) {
 			_, err := e.Compact()
 			must(t, err)
 		}
+		// Rajadas: uma abertura pode não achar brecha entre compactações sem
+		// pausa, e numa máquina rápida tudo acabaria antes da primeira.
+		if i%30 == 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }
 
@@ -343,9 +348,9 @@ func TestReaderFollowsAnotherProcess(t *testing.T) {
 	wg.Wait()
 	written.Wait()
 	must(t, childErr)
-	must(t, r.RefreshError())
 	_, err = r.Refresh()
 	must(t, err)
+	must(t, r.RefreshError())
 	stats, err := r.Stats()
 	must(t, err)
 	if stats.Docs != 1+2*childCommits {

@@ -196,7 +196,8 @@ O que apareceu no caminho:
       *build tag* (`link_*.go`): linux amd64 e arm64, em glibc e musl, darwin
       arm64 e amd64, e windows amd64. ~11,5 MB cada um, comprimido.
 - [x] Compilar com glibc antiga: `scripts/lib-docker.sh`, no Debian 11 (glibc
-      2.31), com os pacotes de uma data fixa.
+      2.31), com os pacotes de uma data fixa. O Windows usa o MinGW do Debian 13:
+      a `libstdc++` dele não aceita objetos de um GCC muito mais velho.
 - [x] CI das sete plataformas (`libs.yml`): compila, roda os testes em cada uma e
       faz `go get` do conjunto numa imagem sem Rust, contra um proxy local.
 - [x] Build tag para musl (`-tags=musl`) e exemplo com `net/http`.
@@ -215,8 +216,9 @@ saída seria cada um importar o módulo da sua plataforma à mão.
 Depende de decisões do dono do projeto: a licença, a versão do core e abrir os
 repositórios (com um privado, `go get` só funciona para quem tem acesso).
 
-1. Core: escolher a licença e criar a tag `v0.2.0`; apontar `ffi/Cargo.toml` para
-   ela.
+1. Core: fazer o merge da correção do `Reader` no Windows (PR 19 do core, que
+   `ffi/Cargo.toml` já usa), escolher a licença e criar a tag `v0.2.0`; apontar
+   `ffi/Cargo.toml` para ela.
 2. Criar o repositório `fire-flower-go-libs`, com a licença.
 3. Rodar o workflow `libs`, baixar o artefato `release` e pôr o conteúdo nele, com
    uma tag por módulo: `linux_amd64/v0.1.0`, `linux_arm64/v0.1.0`…

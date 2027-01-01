@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # O Windows é compilação cruzada, na mesma imagem do Linux.
+  # O Windows é compilação cruzada, a partir do Linux.
   build:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -45,6 +45,7 @@ jobs:
         with:
           path: ffi/target/docker
           key: libs-${{ matrix.platform }}-${{ hashFiles('ffi/Cargo.lock', 'scripts/lib*.sh') }}
+          restore-keys: libs-${{ matrix.platform }}-
 
       - name: Biblioteca
         run: scripts/lib-docker.sh ${{ matrix.platform }}
@@ -74,6 +75,7 @@ jobs:
             ~/.cargo/git
             ffi/target
           key: libs-darwin-${{ hashFiles('ffi/Cargo.lock', 'scripts/lib.sh') }}
+          restore-keys: libs-darwin-
 
       - uses: actions/setup-go@v5
         with:

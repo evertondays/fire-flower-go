@@ -28,7 +28,7 @@ if [ "$rust" != "$(rustc -vV | sed -n 's/^host: //p')" ]; then
 	set -- --target "$rust"
 	out=$rust/release
 fi
-objcopy=objcopy
+objcopy=objcopy ar=ar
 case $platform in
 # Sem isto, a biblioteca traz a própria cópia da musl, e o bindgen não consegue
 # carregar a libclang.
@@ -39,7 +39,7 @@ windows_*)
 	mingw=x86_64-w64-mingw32
 	if command -v $mingw-g++-posix >/dev/null; then
 		export CC_x86_64_pc_windows_gnu=$mingw-gcc-posix CXX_x86_64_pc_windows_gnu=$mingw-g++-posix
-		objcopy=$mingw-objcopy
+		objcopy=$mingw-objcopy ar=$mingw-ar
 	fi
 	;;
 esac
@@ -52,6 +52,10 @@ cp "$target/$out/libfire_flower_ffi.a" "$lib"
 # Fora os símbolos de depuração e o bitcode do LLVM que vem com a biblioteca
 # padrão do Rust: ninguém o usa, e o Go 1.26.11 recusa ligar uma biblioteca que o
 # tenha ("disallowed LTO section").
+case $platform in
+# No Windows, arquivos só de depuração ficariam vazios, e o objcopy não aceita.
+windows_*) $ar t "$lib" | { grep '\.dwo$' || true; } | sort -u | xargs -r $ar d "$lib" ;;
+esac
 case $platform in
 darwin_*) strip -S "$lib" ;;
 *) $objcopy --strip-debug --remove-section .llvmbc --remove-section .llvmcmd "$lib" ;;

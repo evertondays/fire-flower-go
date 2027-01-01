@@ -21,7 +21,16 @@ case $platform in
 		RUN apk add --no-cache g++ make linux-headers clang20-dev binutils
 	DOCKERFILE
 	;;
-linux_* | windows_*)
+windows_*)
+	# Um MinGW atual: a libstdc++ dele não aceita objetos de versões antigas.
+	image=fire-flower-libs-windows
+	docker build -q -t $image - <<-'DOCKERFILE'
+		FROM rust:1.90-trixie
+		RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev g++-mingw-w64-x86-64 \
+			&& rustup target add x86_64-pc-windows-gnu
+	DOCKERFILE
+	;;
+linux_*)
 	image=fire-flower-libs-debian
 	docker build -q -t $image - <<-'DOCKERFILE'
 		FROM rust:1.90-bullseye
@@ -31,8 +40,7 @@ linux_* | windows_*)
 				echo "deb [check-valid-until=no] http://snapshot.debian.org/archive/$1/20260801T000000Z $2 main"; \
 			done > /etc/apt/sources.list \
 			&& apt-get -o Acquire::Retries=5 update \
-			&& apt-get -o Acquire::Retries=5 install -y --no-install-recommends clang libclang-dev g++-mingw-w64-x86-64 \
-			&& rustup target add x86_64-pc-windows-gnu
+			&& apt-get -o Acquire::Retries=5 install -y --no-install-recommends clang libclang-dev
 	DOCKERFILE
 	;;
 *) echo "sem imagem para $platform: use scripts/lib.sh" >&2; exit 2 ;;
