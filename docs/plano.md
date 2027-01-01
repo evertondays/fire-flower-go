@@ -40,7 +40,7 @@ biblioteca é grande demais para cinco plataformas num módulo só.
 |---|---|---|
 | cgo com biblioteca estática | um binário só, 33 ns por chamada | `purego` com `.so`: dispensa o compilador C, mas o binário passa a depender de um arquivo ao lado |
 | ABI C neste repositório (`ffi/`) | só o Go precisa dela: PHP e Python falam direto com o Rust | crate no core: fica para quando houver um segundo usuário |
-| Um módulo Go por plataforma para as bibliotecas, escolhido por *build tag* | cada um baixa só a sua (~15 MB). É o que o DuckDB faz | tudo num módulo: ~75 MB por versão para todo mundo |
+| Um módulo Go por plataforma para as bibliotecas, escolhido por *build tag* | `go build` baixa só a sua (~11,5 MB). É o que o DuckDB faz | tudo num módulo: ~80 MB para todo mundo, também no CI e no Docker |
 | Porte em Go puro: não | ainda precisaria do RocksDB em cgo, e duplicaria análise, ranking e formato | |
 | Cada documento cruza a fronteira numa chamada, por ponteiro | sem cópia: 33 ns não pesam perto da análise do texto | o lote empacotado num buffer só, previsto antes: uma cópia a mais de cada texto |
 | Go 1.26 ou mais novo | são as versões com suporte (1.26 e 1.27) | |
@@ -190,19 +190,43 @@ O que apareceu no caminho:
 - **Rótulos** somam ~2,5 µs a uma busca de 10 resultados: são dez textos
   copiados para o Go.
 
-### Fase 4: distribuição
+### Fase 4: distribuição (preparada em 31/12/2026, não publicada)
 
-- [ ] Módulos de biblioteca por plataforma: linux amd64 e arm64 (glibc),
-      darwin arm64 e amd64, e windows amd64.
-- [ ] Eles ficam num repositório próprio (`fire-flower-go-libs`): cada versão
-      soma ~15 MB por plataforma ao histórico do git, e este continua leve.
-- [ ] Compilar numa distribuição com glibc antiga, para o binário rodar nas
-      mais novas.
-- [ ] CI que baixa o módulo publicado e roda o exemplo sem Rust instalado.
-- [ ] Build tag para musl; exemplos com `net/http`.
+- [x] Módulos de biblioteca por plataforma (`lib/<plataforma>/`), escolhidos por
+      *build tag* (`link_*.go`): linux amd64 e arm64, em glibc e musl, darwin
+      arm64 e amd64, e windows amd64. ~11,5 MB cada um, comprimido.
+- [x] Compilar com glibc antiga: `scripts/lib-docker.sh`, no Debian 11 (glibc
+      2.31), com os pacotes de uma data fixa.
+- [x] CI das sete plataformas (`libs.yml`): compila, roda os testes em cada uma e
+      faz `go get` do conjunto numa imagem sem Rust, contra um proxy local.
+- [x] Build tag para musl (`-tags=musl`) e exemplo com `net/http`.
+- [ ] Publicar (abaixo).
 
 **Pronto quando:** `go get` seguido do exemplo do README funciona na imagem
-`golang:1.27`.
+`golang:1.27`. Já funciona com o proxy local; falta com o que for publicado.
+
+**O que o Go baixa:** `go build` com o `go.mod` pronto (um CI, um Dockerfile) só
+baixa a plataforma usada. `go get`, `go mod tidy` e `go mod download` baixam
+todas, ~80 MB, porque olham as importações de todas as *build tags*. A única
+saída seria cada um importar o módulo da sua plataforma à mão.
+
+#### Para publicar
+
+Depende de decisões do dono do projeto: a licença, a versão do core e abrir os
+repositórios (com um privado, `go get` só funciona para quem tem acesso).
+
+1. Core: escolher a licença e criar a tag `v0.2.0`; apontar `ffi/Cargo.toml` para
+   ela.
+2. Criar o repositório `fire-flower-go-libs`, com a licença.
+3. Rodar o workflow `libs`, baixar o artefato `release` e pôr o conteúdo nele, com
+   uma tag por módulo: `linux_amd64/v0.1.0`, `linux_arm64/v0.1.0`…
+4. Aqui: trocar o `replace` do `go.mod` pelas versões publicadas (`go run
+   ./scripts/release` mostra como fica, em `dist/fire-flower-go/go.mod`), rodar
+   `go mod tidy` e criar a tag `v0.1.0`.
+5. `go get` numa imagem `golang:1.27`, agora sem o proxy local.
+
+Depois disso, `make lib` continua servindo a quem desenvolve aqui, com um
+`go.work` que inclua `lib/<plataforma>`.
 
 ## Conformidade entre linguagens
 
