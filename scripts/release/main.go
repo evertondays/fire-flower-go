@@ -32,6 +32,7 @@ const (
 	mainModule = "github.com/evertondays/fire-flower-go"
 	libsModule = mainModule + "-libs"
 	library    = "libfire_flower_ffi.a"
+	notices    = "THIRD_PARTY_NOTICES.txt"
 )
 
 func main() {
@@ -86,11 +87,25 @@ func release(version, out string, partial bool) error {
 				return err
 			}
 		}
+		// Cada módulo é baixado sozinho: leva as licenças do que embute.
+		for _, name := range []string{"LICENSE", notices} {
+			if err := copyFile(name, filepath.Join(target, name)); err != nil {
+				return err
+			}
+		}
 		module := libsModule + "/" + platform
 		if err := addToProxy(proxy, module, version, target); err != nil {
 			return err
 		}
 		edits = append(edits, "-require="+module+"@"+version, "-dropreplace="+module)
+	}
+
+	// E as mesmas na raiz, para quem chegar pelo GitHub.
+	libs := filepath.Join(out, "fire-flower-go-libs")
+	for from, to := range map[string]string{"LICENSE": "LICENSE", notices: notices, "lib/README.md": "README.md"} {
+		if err := copyFile(from, filepath.Join(libs, to)); err != nil {
+			return err
+		}
 	}
 
 	target := filepath.Join(out, "fire-flower-go")

@@ -199,6 +199,12 @@ O que apareceu no caminho:
       2.31), com os pacotes de uma data fixa. O Windows usa o MinGW do Debian 13
       com a UCRT: os objetos C++ de um GCC muito mais velho, ou feitos para a
       `msvcrt`, não ligam nos ambientes de hoje.
+- [x] Windows sem corrupção de memória: no MinGW, o destrutor de uma variável de
+      thread roda depois de a memória dela ser liberada, e o do `PerfContext` do
+      RocksDB derrubava o processo em ~1 de cada 150 execuções da suíte.
+      `scripts/lib.sh` compila sem ele e recusa outro destrutor assim. Abrir para
+      gravar também insiste por até 1 s: o Windows nega a troca do `CURRENT`
+      enquanto um leitor o lê.
 - [x] CI das sete plataformas (`libs.yml`): compila, roda os testes em cada uma e
       faz `go get` do conjunto numa imagem sem Rust, contra um proxy local.
 - [x] Build tag para musl (`-tags=musl`) e exemplo com `net/http`.

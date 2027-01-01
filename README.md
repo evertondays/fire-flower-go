@@ -128,3 +128,9 @@ gravado aqui abre nas outras linguagens.
 | PHP | [fire-flower-php](https://github.com/evertondays/fire-flower-php) |
 | Go | [fire-flower-go](https://github.com/evertondays/fire-flower-go) |
 | Python | [fire-flower-python](https://github.com/evertondays/fire-flower-python) |
+
+## Licença
+
+[MIT](LICENSE). As bibliotecas nativas embutem o RocksDB (Apache-2.0) e outros
+projetos, com as licenças em
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

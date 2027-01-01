@@ -2,11 +2,11 @@
 //! assinatura da ABI.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use fire_flower::{Config, Engine, Language, Reader, Stemming, TypoMode};
+use fire_flower::{Config, Engine, Error, Language, Reader, Stemming, TypoMode};
 
 use crate::{Backend, Failure, Outcome};
 
@@ -57,8 +57,26 @@ pub(crate) fn open(path: &str, json: &str) -> Outcome<Backend> {
         // Sem intervalo mínimo: quem decide quando conferir é o Go.
         Backend::Reader { reader: Reader::open(path, config, Duration::ZERO)?, swapping: Mutex::new(()) }
     } else {
-        Backend::Writer(Arc::new(Engine::open(path, config)?))
+        Backend::Writer(Arc::new(open_writer(path, config)?))
     })
+}
+
+/// Abrir para escrita troca o arquivo `CURRENT`, e o Windows recusa a troca se um
+/// leitor o estiver lendo naquele instante: é questão de tentar de novo.
+fn open_writer(path: &str, config: Config) -> fire_flower::Result<Engine> {
+    let started = Instant::now();
+    loop {
+        match Engine::open(path, config.clone()) {
+            Err(Error::Db(e))
+                if cfg!(windows)
+                    && started.elapsed() < Duration::from_secs(1)
+                    && e.to_string().contains("Failed to rename") =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
 }
 
 fn stemming(code: &str) -> Outcome<Stemming> {
