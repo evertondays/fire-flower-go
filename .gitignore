@@ -1,5 +1,7 @@
 target/
 dist/
+go.work
+go.work.sum
 lib/*/*.a
 *.test
 *.out

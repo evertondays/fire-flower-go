@@ -68,6 +68,9 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false
 
+      - name: Biblioteca compilada aqui, e não a publicada
+        run: go work init . ./lib/linux_amd64
+
       - name: gofmt e vet
         run: |
           test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }

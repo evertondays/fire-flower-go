@@ -97,7 +97,7 @@ func release(version, out string, partial bool) error {
 		if err := addToProxy(proxy, module, version, target); err != nil {
 			return err
 		}
-		edits = append(edits, "-require="+module+"@"+version, "-dropreplace="+module)
+		edits = append(edits, "-require="+module+"@"+version)
 	}
 
 	// E as mesmas na raiz, para quem chegar pelo GitHub.

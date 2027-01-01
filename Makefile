@@ -1,5 +1,6 @@
 # A biblioteca nativa da plataforma atual, que o pacote Go liga
-# estaticamente. A primeira vez compila o RocksDB e leva alguns minutos.
+# estaticamente. A primeira vez compila o RocksDB e leva alguns minutos. O
+# go.work (fora do git) faz o Go usar esta, e não a publicada.
 PLATFORM := $(shell go env GOOS)_$(shell go env GOARCH)
 TARGET := $(or $(CARGO_TARGET_DIR),ffi/target)
 
@@ -7,6 +8,8 @@ TARGET := $(or $(CARGO_TARGET_DIR),ffi/target)
 
 lib:
 	scripts/lib.sh $(PLATFORM)
+	test -f go.work || go work init .
+	go work use ./lib/$(PLATFORM)
 
 # Depois de mudar a ABI.
 header:

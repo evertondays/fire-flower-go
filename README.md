@@ -3,41 +3,20 @@
 O [fire-flower](https://github.com/evertondays/fire-flower) para Go: busca
 full-text embutida, no mesmo processo, sem servidor.
 
-> **Estado: usável, compilando a biblioteca.** Ainda não dá para usar só com `go
-> get`: as bibliotecas por plataforma estão prontas para publicar, mas não foram
-> publicadas (Fase 4 do [plano](docs/plano.md#para-publicar)).
+## Instalar
 
-## Compilar
-
-Precisa do Go 1.26, do Rust 1.90, de um compilador C++ e da libclang
-(`apt install g++ clang libclang-dev`). A primeira vez compila o RocksDB e leva
-alguns minutos:
+Precisa do Go 1.26 e de um compilador C++ (`apt install g++`, no Mac o Xcode
+Command Line Tools), por causa do cgo. Não precisa do Rust:
 
 ```bash
-make lib
+go get github.com/evertondays/fire-flower-go
 ```
 
-```bash
-make test
-```
+O motor já vem compilado, num módulo por plataforma. `go get` e `go mod tidy`
+baixam todas, uns 80 MB; `go build` com o `go.mod` pronto, como num CI ou num
+Dockerfile, só a que usa (11,5 MB).
 
-Sem o Rust, mas com o Docker, a mesma biblioteca sai com:
-
-```bash
-scripts/lib-docker.sh linux_amd64
-```
-
-Para usar em outro projeto, suba o módulo dele para o Go 1.26 (o próprio Go
-baixa a versão, se faltar) e aponte para esta pasta. O `go.work` só vale na sua
-máquina: não o inclua no git.
-
-```bash
-go get go@1.26
-```
-
-```bash
-go work init . /caminho/para/fire-flower-go
-```
+Abaixo da 1.0, a API ainda pode mudar entre versões.
 
 ## Plataformas
 
@@ -48,10 +27,10 @@ go work init . /caminho/para/fire-flower-go
 | macOS 12 em diante | Intel e Apple Silicon |
 | Windows x86_64 | com o MinGW-w64 para UCRT, GCC 14 em diante (MSYS2 UCRT64 ou WinLibs) |
 
-Todas precisam de um compilador C++, por causa do cgo. No Linux, o programa
-pronto precisa da `libstdc++` onde for rodar: as imagens `debian`, com o pacote
-`libstdc++6`, e `gcr.io/distroless/cc` servem; `scratch`, não. No Windows, `go
-build -ldflags "-extldflags -static"` deixa tudo num `.exe` só.
+No Linux, o programa pronto precisa da `libstdc++` onde for rodar: as imagens
+`debian`, com o pacote `libstdc++6`, e `gcr.io/distroless/cc` servem; `scratch`,
+não. No Windows, `go build -ldflags "-extldflags -static"` deixa tudo num `.exe`
+só.
 
 ## Usar
 
@@ -114,6 +93,24 @@ top, err := reader.SearchTop("planeta", 10)
 
 A API inteira está nos comentários: `go doc -all .` Em
 [examples/http](examples/http/main.go) há um serviço de busca com `net/http`.
+
+## Desenvolver
+
+Para compilar o motor aqui, precisa também do Rust 1.90 e da libclang (`apt
+install clang libclang-dev`). A primeira vez compila o RocksDB e leva alguns
+minutos:
+
+```bash
+make lib
+```
+
+```bash
+make test
+```
+
+`make lib` cria um `go.work`, fora do git, que faz o Go usar a biblioteca compilada
+aqui. Sem o Rust, mas com o Docker, `scripts/lib-docker.sh linux_amd64` compila a
+mesma que é publicada.
 
 ## Fire Flower
 

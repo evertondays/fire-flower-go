@@ -87,6 +87,7 @@ jobs:
         run: |
           scripts/lib.sh darwin_arm64
           scripts/lib.sh darwin_amd64
+          go work init . ./lib/darwin_arm64 ./lib/darwin_amd64
 
       - name: Testes em Apple Silicon
         run: go test -count=1 ./...
@@ -129,13 +130,15 @@ jobs:
 
       - if: ${{ !matrix.image }}
         name: Testes
-        run: go test -count=1 ./...
+        run: |
+          go work init . ./lib/${{ matrix.platform }}
+          go test -count=1 ./...
 
       - if: ${{ matrix.image }}
         name: Testes no Alpine
         run: |
           docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} \
-            sh -c 'apk add --no-cache g++ && go test -buildvcs=false -tags=musl -count=1 ./...'
+            sh -c 'apk add --no-cache g++ && go work init . ./lib/${{ matrix.platform }} && go test -buildvcs=false -tags=musl -count=1 ./...'
 
   # O `go get` de quem usa o pacote, contra um proxy com o que seria publicado.
   release:

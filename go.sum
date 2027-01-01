@@ -1,0 +1,14 @@
+github.com/evertondays/fire-flower-go-libs/darwin_amd64 v0.1.0 h1:Gz9C9xEX0+x89AsSoiOgIWRU83DnDYCKv9iLkxWzGt0=
+github.com/evertondays/fire-flower-go-libs/darwin_amd64 v0.1.0/go.mod h1:/H4GE4v39w5TmLClywEbt2+rHjYWiCtlXzAbP1WLJhI=
+github.com/evertondays/fire-flower-go-libs/darwin_arm64 v0.1.0 h1:jXuMoVwa1ZiR6IkLTXQ2i4TRvr5AJtBmzYh8HvmI9Lw=
+github.com/evertondays/fire-flower-go-libs/darwin_arm64 v0.1.0/go.mod h1:ltAr9E+wrPKmTdthgtipG/4a8CZengw9mXGiuMDp5E0=
+github.com/evertondays/fire-flower-go-libs/linux_amd64 v0.1.0 h1:581MlLo+WrlUE+AobblTkKw6g6yL+3GIXiF1P5DEOTw=
+github.com/evertondays/fire-flower-go-libs/linux_amd64 v0.1.0/go.mod h1:N4BRLUrq0XcC1FB8edzmHO8vVo8Yiy/pbWqcSBXyKOA=
+github.com/evertondays/fire-flower-go-libs/linux_amd64_musl v0.1.0 h1:Xv84gjjhb23RQD74BKswQaEcgoNKERzH8jqfMgS2p1w=
+github.com/evertondays/fire-flower-go-libs/linux_amd64_musl v0.1.0/go.mod h1:Tbd83KLWIAD1Q+3yFdS/Mzt8ynGQIYbjDZhhPC7TXrk=
+github.com/evertondays/fire-flower-go-libs/linux_arm64 v0.1.0 h1:jJVrmXh+RhhGKUNtkaTz8wDEHAClq7BBGqm+JkNODew=
+github.com/evertondays/fire-flower-go-libs/linux_arm64 v0.1.0/go.mod h1:MNhoTphCojEUz8evK6UKW+wNv4GxTf3Asz+4vvIkGZM=
+github.com/evertondays/fire-flower-go-libs/linux_arm64_musl v0.1.0 h1:o4I53FpMgWc27Getki2B7aDY7FR+TBll8pzLl+RxdCg=
+github.com/evertondays/fire-flower-go-libs/linux_arm64_musl v0.1.0/go.mod h1:y82I2K0vyc/0RLUmbPFmDk8VYAKtuOZSEU16zrfs4HE=
+github.com/evertondays/fire-flower-go-libs/windows_amd64 v0.1.0 h1:N6gV5xoS+rQOq118hPfspqPmenBqSii8TgcgXf9gORI=
+github.com/evertondays/fire-flower-go-libs/windows_amd64 v0.1.0/go.mod h1:NjXEW0iA0NRdGFwbrQnB5mHIVIpMmzNN78JfVesIfrU=
