@@ -22,11 +22,12 @@ case $platform in
 	DOCKERFILE
 	;;
 windows_*)
-	# Um MinGW atual: a libstdc++ dele não aceita objetos de versões antigas.
+	# Um MinGW atual e com a UCRT, a biblioteca C dos ambientes de hoje (MSYS2,
+	# WinLibs): os objetos C++ da antiga, a msvcrt, não ligam neles.
 	image=fire-flower-libs-windows
 	docker build -q -t $image - <<-'DOCKERFILE'
 		FROM rust:1.90-trixie
-		RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev g++-mingw-w64-x86-64 \
+		RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev g++-mingw-w64-ucrt64 \
 			&& rustup target add x86_64-pc-windows-gnu
 	DOCKERFILE
 	;;

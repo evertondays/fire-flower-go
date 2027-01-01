@@ -36,9 +36,10 @@ case $platform in
 # As mesmas versões mínimas que o Go exige.
 darwin_*) export MACOSX_DEPLOYMENT_TARGET=12.0 ;;
 windows_*)
-	mingw=x86_64-w64-mingw32
-	if command -v $mingw-g++-posix >/dev/null; then
-		export CC_x86_64_pc_windows_gnu=$mingw-gcc-posix CXX_x86_64_pc_windows_gnu=$mingw-g++-posix
+	mingw=x86_64-w64-mingw32ucrt
+	if command -v $mingw-g++ >/dev/null; then
+		export CC_x86_64_pc_windows_gnu=$mingw-gcc CXX_x86_64_pc_windows_gnu=$mingw-g++
+		export AR_x86_64_pc_windows_gnu=$mingw-ar BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu=-I/usr/$mingw/include
 		objcopy=$mingw-objcopy ar=$mingw-ar
 	fi
 	;;

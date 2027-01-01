@@ -46,7 +46,7 @@ go work init . /caminho/para/fire-flower-go
 | Linux x86_64 e ARM de 64 bits | glibc 2.31 em diante (Debian 11, Ubuntu 20.04) |
 | Alpine (musl), nas duas arquiteturas | compile com `-tags=musl`: o Go não distingue as duas libc |
 | macOS 12 em diante | Intel e Apple Silicon |
-| Windows x86_64 | com o GCC 14 do MinGW-w64, ou mais novo |
+| Windows x86_64 | com o MinGW-w64 para UCRT, GCC 14 em diante (MSYS2 UCRT64 ou WinLibs) |
 
 Todas precisam de um compilador C++, por causa do cgo. No Linux, o programa
 pronto precisa da `libstdc++` onde for rodar: as imagens `debian`, com o pacote

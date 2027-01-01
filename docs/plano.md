@@ -196,8 +196,9 @@ O que apareceu no caminho:
       *build tag* (`link_*.go`): linux amd64 e arm64, em glibc e musl, darwin
       arm64 e amd64, e windows amd64. ~11,5 MB cada um, comprimido.
 - [x] Compilar com glibc antiga: `scripts/lib-docker.sh`, no Debian 11 (glibc
-      2.31), com os pacotes de uma data fixa. O Windows usa o MinGW do Debian 13:
-      a `libstdc++` dele não aceita objetos de um GCC muito mais velho.
+      2.31), com os pacotes de uma data fixa. O Windows usa o MinGW do Debian 13
+      com a UCRT: os objetos C++ de um GCC muito mais velho, ou feitos para a
+      `msvcrt`, não ligam nos ambientes de hoje.
 - [x] CI das sete plataformas (`libs.yml`): compila, roda os testes em cada uma e
       faz `go get` do conjunto numa imagem sem Rust, contra um proxy local.
 - [x] Build tag para musl (`-tags=musl`) e exemplo com `net/http`.
