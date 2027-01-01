@@ -28,7 +28,7 @@ if [ "$rust" != "$(rustc -vV | sed -n 's/^host: //p')" ]; then
 	set -- --target "$rust"
 	out=$rust/release
 fi
-objcopy=objcopy ar=ar
+objcopy=objcopy ar=ar nm=nm
 case $platform in
 # Sem isto, a biblioteca traz a própria cópia da musl, e o bindgen não consegue
 # carregar a libclang.
@@ -36,11 +36,15 @@ case $platform in
 # As mesmas versões mínimas que o Go exige.
 darwin_*) export MACOSX_DEPLOYMENT_TARGET=12.0 ;;
 windows_*)
+	# No MinGW, o destrutor de uma variável de thread roda depois de a memória dela
+	# ser liberada, e o do PerfContext do RocksDB corrompia o heap quando uma
+	# thread terminava. Os contadores dele não são usados aqui.
+	export CXXFLAGS_x86_64_pc_windows_gnu=-DNPERF_CONTEXT
 	mingw=x86_64-w64-mingw32ucrt
 	if command -v $mingw-g++ >/dev/null; then
 		export CC_x86_64_pc_windows_gnu=$mingw-gcc CXX_x86_64_pc_windows_gnu=$mingw-g++
 		export AR_x86_64_pc_windows_gnu=$mingw-ar BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu=-I/usr/$mingw/include
-		objcopy=$mingw-objcopy ar=$mingw-ar
+		objcopy=$mingw-objcopy ar=$mingw-ar nm=$mingw-nm
 	fi
 	;;
 esac
@@ -55,7 +59,15 @@ cp "$target/$out/libfire_flower_ffi.a" "$lib"
 # tenha ("disallowed LTO section").
 case $platform in
 # No Windows, arquivos só de depuração ficariam vazios, e o objcopy não aceita.
-windows_*) $ar t "$lib" | { grep '\.dwo$' || true; } | sort -u | xargs -r $ar d "$lib" ;;
+windows_*)
+	$ar t "$lib" | { grep '\.dwo$' || true; } | sort -u | xargs -r $ar d "$lib"
+	# Nenhum outro destrutor assim. O agg_merge fica de fora: o fire-flower não o
+	# usa, e a variável só existe na thread que o usar.
+	if $nm -A "$lib" 2>/dev/null | grep '__cxa_thread_atexit' | grep -v 'agg_merge'; then
+		echo "destrutor de variável de thread no Windows: ver o comentário do NPERF_CONTEXT" >&2
+		exit 1
+	fi
+	;;
 esac
 case $platform in
 darwin_*) strip -S "$lib" ;;
